@@ -204,7 +204,7 @@ const Chatbot = ({ onClose }) => {
     const chatEndRef = useRef(null);
 
     // FIX: Define apiKey locally within the component for easier access and validation
-    const apiKey = "AIzaSyD7VfA8H-60FAv0Sv5WA50c5ZwYvlPjD4Q"; // <--- PLACE YOUR API KEY HERE ---!
+    const apiKey = "AIzaSyDSMgDZn4R9VpKH-Tcif5Prf3xjvBMMBak"; // <--- PLACE YOUR API KEY HERE ---!
 
     // Predefined questions and answers for the chatbot
     const predefinedResponses = {
