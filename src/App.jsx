@@ -203,9 +203,42 @@ const Chatbot = ({ onClose }) => {
     const [isThinking, setIsThinking] = useState(false);
     const chatEndRef = useRef(null);
 
+    // FIX: Define apiKey locally within the component for easier access and validation
+    const apiKey = "YOUR_GEMINI_API_KEY_HERE"; // <--- PLACE YOUR API KEY HERE ---!
+
+    // Predefined questions and answers for the chatbot
+    const predefinedResponses = {
+        "what is csirt": "CSIRT stands for Computer Security Incident Response Team. We are the KNUST division that handles cybersecurity incidents.",
+        "what do you do": "We respond to security incidents, analyze threats, and provide cybersecurity guidance.",
+        "how can i report an incident": "You can report an incident via our website's contact form or by emailing security@yourcsirt.org.",
+        "contact us": "You can reach us at https://uits.knust.edu.gh/istad or call our hotline at 050 135 5001.",
+        "what is phishing": "Phishing is a cyberattack where attackers disguise as trustworthy entities to trick individuals into revealing sensitive information.",
+        "cybersecurity tips": "Use strong, unique passwords; enable multi-factor authentication; be wary of suspicious emails; keep software updated; and back up your data.",
+        "thank you": "You're welcome! Feel free to ask if you have more questions.",
+        // Updated greeting responses
+        "hello": "Hi, I am Owusua, I was built by Kwesi Quansah to respond to any enquiries you may have about Cybersecurity.",
+        "hi": "Hi, I am Owusua, I was built by Kwesi Quansah to respond to any enquiries you may have about Cybersecurity.",
+        "hey": "Hi, I am Owusua, I was built by Kwesi Quansah to respond to any enquiries you may have about Cybersecurity.",
+        "bye": "Goodbye! Stay safe online.",
+        // New ISTAD-specific questions
+        "what is istad": "ISTAD (Information Security and Technology Assurance Division) is responsible for developing IT Policies, coordinating UITS's technology mission, conducting research, and ensuring quality control of IT systems at KNUST.",
+        "what is istad's mission": "ISTAD's mission is to conduct relevant research, develop and implement IT Policies, and undertake quality control and assurance of IT systems and infrastructure to aid UITS in achieving its vision.",
+        "what is istad's vision": "ISTAD's vision is to ensure UITS offers high-quality IT deliverables in a secure technology environment to the university community.",
+        "who is the deputy director of istad": "Mr. Seli Phanuel Asense is the Deputy Director of ISTAD.",
+        "what are istad's core values": "ISTAD adheres to core values such as leadership in innovation and technology, a culture of excellence, diversity and equal opportunity, and integrity and stewardship of resources.",
+        // New question about Kwesi
+        "who is kwesi": "Meet our unique creator Kwesi, a unique and multi-talented cybersecurity professional who's also an animator and expert gamer. Kwesi grew up with a passion for computers and video games.",
+        "who built you": "Meet our unique creator Kwesi, a unique and multi-talented cybersecurity professional who's also an animator and expert gamer. Kwesi grew up with a passion for computers and video games.",
+    };
+
+
     useEffect(() => {
         chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, [chatHistory]);
+        // Add initial greeting when the chatbot mounts
+        if (chatHistory.length === 0) {
+            setChatHistory([{ role: 'bot', text: predefinedResponses["hello"] }]);
+        }
+    }, [chatHistory]); // Dependency array includes chatHistory to ensure initial message only on first render
 
     const cleanMarkdown = (text) => {
         let cleanedText = text.replace(/\*\*(.*?)\*\*/g, '$1');
@@ -223,6 +256,21 @@ const Chatbot = ({ onClose }) => {
         setChatHistory(prev => [...prev, { role: 'user', text: userMessage }]);
         setCurrentMessage('');
         setIsThinking(true);
+
+        // Check for predefined responses first
+        const normalizedUserMessage = userMessage.toLowerCase();
+        if (predefinedResponses[normalizedUserMessage]) {
+            setChatHistory(prev => [...prev, { role: 'bot', text: predefinedResponses[normalizedUserMessage] }]);
+            setIsThinking(false);
+            return; // Stop here if a predefined response is found
+        }
+
+        // If no predefined response, proceed with Gemini API
+        if (apiKey === "YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
+            setChatHistory(prev => [...prev, { role: 'bot', text: "Error: Please provide a valid Gemini API key in the code to enable the chatbot." }]);
+            setIsThinking(false);
+            return;
+        }
 
         try {
             const payloadContents = [
@@ -243,9 +291,6 @@ const Chatbot = ({ onClose }) => {
                 generationConfig: generationConfig
             };
 
-            // IMPORTANT: Replace "YOUR_GEMINI_API_KEY_HERE" with your actual Gemini API Key.
-            // Get your API key from Google AI Studio: https://aistudio.google.com/app/apikey
-            const apiKey = "AIzaSyD7VfA8H-60FAv0Sv5WA50c5ZwYvlPjD4Q"; // <--- PLACE YOUR API KEY HERE ---!
 
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
@@ -306,8 +351,7 @@ const Chatbot = ({ onClose }) => {
     };
 
     return (
-        // FIX: Removed bg-black bg-opacity-50 and flex/items-center/justify-center from here.
-        // This div now directly positions the chatbot window.
+        // Changed positioning and size for bottom-right pop-up
         <div className="fixed bottom-4 right-4 z-50 rounded-xl overflow-hidden">
             <div className="bg-white rounded-xl shadow-2xl w-80 h-[500px] flex flex-col border border-gray-200 relative overflow-hidden"> {/* Fixed width and height */}
                 <header className="bg-gradient-to-r from-blue-600 to-purple-700 text-white p-3 rounded-t-xl shadow-md flex items-center justify-between"> {/* Smaller padding */}
