@@ -243,9 +243,9 @@ const Chatbot = ({ onClose }) => {
                 generationConfig: generationConfig
             };
 
-            // IMPORTANT: Replace "AIzaSyD7VfA8H-60FAv0Sv5WA50c5ZwYvlPjD4Q" with your actual Gemini API Key.
+            // IMPORTANT: Replace "YOUR_GEMINI_API_KEY_HERE" with your actual Gemini API Key.
             // Get your API key from Google AI Studio: https://aistudio.google.com/app/apikey
-            const apiKey = "AIzaSyD7VfA8H-60FAv0Sv5WA50c5ZwYvlPjD4Q"; // <--- PLACE YOUR API KEY HERE ---!
+            const apiKey = "YOUR_GEMINI_API_KEY_HERE"; // <--- PLACE YOUR API KEY HERE ---!
 
             const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
