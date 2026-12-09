@@ -1,8 +1,38 @@
 import React, { useState, useEffect, useRef } from 'react';
 
+// --- Breach check (Have I Been Pwned, k-anonymity) ---
+// Only the first 5 hex chars of the SHA-1 hash leave the browser; the password itself is never sent.
+const sha1Hex = async (text) => {
+  const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+};
+
+const checkPwnedCount = async (pw, signal) => {
+  const hash = await sha1Hex(pw);
+  const prefix = hash.slice(0, 5);
+  const suffix = hash.slice(5);
+  const res = await fetch(`https://api.pwnedpasswords.com/range/${prefix}`, {
+    headers: { 'Add-Padding': 'true' },
+    signal,
+  });
+  if (!res.ok) throw new Error(`HIBP status ${res.status}`);
+  const body = await res.text();
+  for (const line of body.split('\n')) {
+    const [s, count] = line.trim().split(':');
+    if (s === suffix) return parseInt(count, 10) || 0;
+  }
+  return 0;
+};
+
 // --- PasswordChecker Component ---
 const PasswordChecker = () => {
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  // breach: { status: 'idle' | 'checking' | 'safe' | 'pwned' | 'error', count }
+  const [breach, setBreach] = useState({ status: 'idle', count: 0 });
   const [strength, setStrength] = useState({
     score: 0,
     feedback: [],
@@ -74,6 +104,28 @@ const PasswordChecker = () => {
     setStrength(strengthResult);
   }, [password]);
 
+  // Debounced breach lookup so we don't hit the API on every keystroke
+  useEffect(() => {
+    if (!password) {
+      setBreach({ status: 'idle', count: 0 });
+      return;
+    }
+    const controller = new AbortController();
+    setBreach({ status: 'checking', count: 0 });
+    const timer = setTimeout(async () => {
+      try {
+        const count = await checkPwnedCount(password, controller.signal);
+        setBreach({ status: count > 0 ? 'pwned' : 'safe', count });
+      } catch (err) {
+        if (err.name !== 'AbortError') setBreach({ status: 'error', count: 0 });
+      }
+    }, 600);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [password]);
+
   const handlePasswordChange = (e) => {
     setPassword(e.target.value);
   };
@@ -106,13 +158,27 @@ const PasswordChecker = () => {
 
           <div className="relative mb-6">
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               value={password}
               onChange={handlePasswordChange}
               placeholder="Enter your password"
-              className="w-full px-4 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-gray-900 placeholder-gray-400 transition-all duration-300"
+              className="w-full pl-4 pr-12 py-3 bg-gray-50 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 text-gray-900 placeholder-gray-400 transition-all duration-300"
               autoComplete="new-password"
+              spellCheck={false}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              className="absolute inset-y-0 right-0 px-3 flex items-center text-gray-500 hover:text-gray-800"
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+            >
+              {showPassword ? (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 3l18 18M10.58 10.58a2 2 0 002.83 2.83M9.88 5.09A9.77 9.77 0 0112 5c4.48 0 8.27 2.94 9.54 7a9.96 9.96 0 01-4.13 5.2M6.23 6.23A9.96 9.96 0 002.46 12c1.27 4.06 5.06 7 9.54 7 1.6 0 3.12-.38 4.46-1.04"></path></svg>
+              ) : (
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M2.46 12C3.73 7.94 7.52 5 12 5s8.27 2.94 9.54 7c-1.27 4.06-5.06 7-9.54 7s-8.27-2.94-9.54-7z"></path></svg>
+              )}
+            </button>
           </div>
 
           <div className="mb-6">
@@ -132,6 +198,32 @@ const PasswordChecker = () => {
                   {strength.strengthText}
               </p>
           </div>
+
+          {breach.status !== 'idle' && (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`mb-6 p-3 rounded-md text-sm border ${
+                breach.status === 'pwned' ? 'bg-red-50 border-red-200 text-red-700' :
+                breach.status === 'safe' ? 'bg-green-50 border-green-200 text-green-700' :
+                breach.status === 'error' ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                'bg-gray-50 border-gray-200 text-gray-600'
+              }`}
+            >
+              {breach.status === 'checking' && 'Checking known data breaches…'}
+              {breach.status === 'safe' && 'Not found in any known data breach.'}
+              {breach.status === 'pwned' && (
+                <>
+                  <span className="font-semibold">Found in {breach.count.toLocaleString()} breached password{breach.count === 1 ? '' : 's'}.</span>{' '}
+                  Don't use this password, even if it scores as strong.
+                </>
+              )}
+              {breach.status === 'error' && "Couldn't reach the breach database. Strength check still works."}
+              <p className="mt-1 text-xs text-gray-500">
+                Privacy: only a 5-character fragment of the password's hash is sent to Have I Been Pwned.
+              </p>
+            </div>
+          )}
 
           <div className="space-y-2 text-sm">
             {strength.feedback.map((item, index) => (
@@ -203,8 +295,9 @@ const Chatbot = ({ onClose }) => {
     const [isThinking, setIsThinking] = useState(false);
     const chatEndRef = useRef(null);
 
-    // FIX: Define apiKey locally within the component for easier access and validation
-    const apiKey = "AIzaSyCI5b05_nlc2wXT-5fmrsLRcV6n69ILYRw"; // <--- PLACE YOUR API KEY HERE ---!
+    // API key is read from the environment (.env -> VITE_GEMINI_API_KEY). Never hardcode it.
+    // Note: Vite inlines VITE_* values into the built JS, so restrict this key by HTTP referrer in Google Cloud.
+    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
     // Predefined questions and answers for the chatbot
     const predefinedResponses = {
@@ -266,8 +359,8 @@ const Chatbot = ({ onClose }) => {
         }
 
         // If no predefined response, proceed with Gemini API
-        if (apiKey === "YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
-            setChatHistory(prev => [...prev, { role: 'bot', text: "Error: Please provide a valid Gemini API key in the code to enable the chatbot." }]);
+        if (!apiKey) {
+            setChatHistory(prev => [...prev, { role: 'bot', text: "The AI assistant isn't configured yet. Try one of the quick topics like \"what is phishing\" or \"contact us\"." }]);
             setIsThinking(false);
             return;
         }
