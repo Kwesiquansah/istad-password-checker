@@ -203,8 +203,6 @@ const Chatbot = ({ onClose }) => {
     const [isThinking, setIsThinking] = useState(false);
     const chatEndRef = useRef(null);
 
-    // FIX: Define apiKey locally within the component for easier access and validation
-    const apiKey = "AIzaSyCI5b05_nlc2wXT-5fmrsLRcV6n69ILYRw"; // <--- PLACE YOUR API KEY HERE ---!
 
     // Predefined questions and answers for the chatbot
     const predefinedResponses = {
@@ -265,80 +263,36 @@ const Chatbot = ({ onClose }) => {
             return; // Stop here if a predefined response is found
         }
 
-        // If no predefined response, proceed with Gemini API
-        if (apiKey === "YOUR_GEMINI_API_KEY_HERE" || !apiKey) {
-            setChatHistory(prev => [...prev, { role: 'bot', text: "Error: Please provide a valid Gemini API key in the code to enable the chatbot." }]);
-            setIsThinking(false);
-            return;
-        }
-
+        // Send chat history to our server. The Gemini API key never enters the browser.
         try {
-            const payloadContents = [
-                ...chatHistory.map(msg => ({
-                    role: msg.role === 'bot' ? 'model' : msg.role,
-                    parts: [{ text: msg.text }]
-                })),
-                { role: 'user', parts: [{ text: userMessage }] }
+            const messages = [
+                ...chatHistory.map(({ role, text }) => ({ role, text })),
+                { role: 'user', text: userMessage },
             ];
 
-            const generationConfig = {
-                maxOutputTokens: 80,
-                temperature: 0.7,
-            };
-
-            const payload = {
-                contents: payloadContents,
-                generationConfig: generationConfig
-            };
-
-
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-
-            const response = await fetch(apiUrl, {
+            const response = await fetch('/api/chat', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
+                body: JSON.stringify({ messages }),
             });
 
+            const result = await response.json().catch(() => ({}));
             if (!response.ok) {
-                let errorDetails = `HTTP error! status: ${response.status}`;
-                let botErrorMessage = "An error occurred while getting a response. Please try again.";
-
-                try {
-                    const errorJson = await response.json();
-                    errorDetails += ` - Details: ${JSON.stringify(errorJson)}`;
-                    if (response.status === 401) {
-                        botErrorMessage = "Authentication failed (Error 401). Please ensure your API key is correctly configured and valid.";
-                    } else if (errorJson.error && errorJson.error.message) {
-                        botErrorMessage = `API Error: ${errorJson.error.message}`;
-                    }
-                } catch (jsonError) {
-                    const errorText = await response.text();
-                    errorDetails += ` - Response text: ${errorText}`;
-                    if (response.status === 401) {
-                        botErrorMessage = "Authentication failed (Error 401). Please ensure your API key is correctly configured and valid.";
-                    }
-                }
-                console.error("API Response Error:", errorDetails);
-                setChatHistory(prev => [...prev, { role: 'bot', text: botErrorMessage }]);
-                return;
+                throw new Error(result.error || 'The chatbot service is temporarily unavailable.');
             }
 
-            const result = await response.json();
-
-            if (result.candidates && result.candidates.length > 0 &&
-                result.candidates[0].content && result.candidates[0].content.parts &&
-                result.candidates[0].content.parts.length > 0) {
-                let botResponseText = result.candidates[0].content.parts[0].text;
-                botResponseText = cleanMarkdown(botResponseText);
-                setChatHistory(prev => [...prev, { role: 'bot', text: botResponseText }]);
-            } else {
-                setChatHistory(prev => [...prev, { role: 'bot', text: "Sorry, I couldn't get a valid response from the AI. The response structure was unexpected. Please try again." }]);
-                console.error("Unexpected API response structure:", result);
+            if (typeof result.text !== 'string' || !result.text.trim()) {
+                throw new Error('The chatbot returned an empty response. Please try again.');
             }
+
+            const botResponseText = cleanMarkdown(result.text);
+            setChatHistory(prev => [...prev, { role: 'bot', text: botResponseText }]);
         } catch (error) {
-            console.error("Error generating content:", error);
-            setChatHistory(prev => [...prev, { role: 'bot', text: "An error occurred while connecting to the AI. Please check your network connection or try again." }]);
+            console.error('Chatbot request failed:', error.message);
+            setChatHistory(prev => [
+                ...prev,
+                { role: 'bot', text: 'Sorry, the chatbot could not respond right now. Please try again later.' },
+            ]);
         } finally {
             setIsThinking(false);
         }
